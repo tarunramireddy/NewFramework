@@ -30,13 +30,37 @@ public class ExtentManager {
     
     public static void logWithScreenshot(WebDriver driver, Status status, String message) {
         try {
-            File srcFile = ((TakesScreenshot) driver).getScreenshotAs(OutputType.FILE);
-            String path = "screenshots/" + new SimpleDateFormat("yyyyMMdd_HHmmss").format(new Date()) + ".png";
-            File destFile = new File(path);
-            FileUtils.copyFile(srcFile, destFile);
-            test.log(status, message, MediaEntityBuilder.createScreenCaptureFromPath(path).build());
-        } catch (IOException e) {
-            test.log(status, message + " (Screenshot capture failed)");
+            File srcFile = null;
+            
+            // Handle both regular WebDriver and SelfHealingDriver
+            if (driver instanceof TakesScreenshot) {
+                srcFile = ((TakesScreenshot) driver).getScreenshotAs(OutputType.FILE);
+            } else {
+                // For SelfHealingDriver proxy, we need to get the actual driver
+                try {
+                    // Try to get the wrapped driver using reflection
+                    java.lang.reflect.Field field = driver.getClass().getDeclaredField("delegate");
+                    field.setAccessible(true);
+                    WebDriver actualDriver = (WebDriver) field.get(driver);
+                    if (actualDriver instanceof TakesScreenshot) {
+                        srcFile = ((TakesScreenshot) actualDriver).getScreenshotAs(OutputType.FILE);
+                    }
+                } catch (Exception e) {
+                    // If reflection fails, try direct cast as fallback
+                    srcFile = ((TakesScreenshot) driver).getScreenshotAs(OutputType.FILE);
+                }
+            }
+            
+            if (srcFile != null) {
+                String path = "screenshots/" + new SimpleDateFormat("yyyyMMdd_HHmmss").format(new Date()) + ".png";
+                File destFile = new File(path);
+                FileUtils.copyFile(srcFile, destFile);
+                test.log(status, message, MediaEntityBuilder.createScreenCaptureFromPath(path).build());
+            } else {
+                test.log(status, message + " (Screenshot capture not available)");
+            }
+        } catch (Exception e) {
+            test.log(status, message + " (Screenshot capture failed: " + e.getMessage() + ")");
         }
     }
 
